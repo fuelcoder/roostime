@@ -18,23 +18,35 @@ from PySide6.QtGui import QGuiApplication, QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
+PNG_SRC_PATH = ROOT_DIR / "src" / "roostime" / "assets" / "icon.png"
 SVG_PATH = ROOT_DIR / "src" / "roostime" / "assets" / "icon.svg"
 OUT_DIR = ROOT_DIR / "packaging" / "generated"
 
 
-def render_svg_to_png_bytes(svg_path: Path, size: int) -> bytes:
-    renderer = QSvgRenderer(str(svg_path))
-    if not renderer.isValid():
-        raise RuntimeError(f"Invalid SVG asset: {svg_path}")
+def render_icon_to_png_bytes(size: int) -> bytes:
+    if PNG_SRC_PATH.exists():
+        src = QImage(str(PNG_SRC_PATH))
+        if src.isNull():
+            raise RuntimeError(f"Invalid PNG asset: {PNG_SRC_PATH}")
+        image = src.scaled(
+            size,
+            size,
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+    else:
+        renderer = QSvgRenderer(str(SVG_PATH))
+        if not renderer.isValid():
+            raise RuntimeError(f"Invalid SVG asset: {SVG_PATH}")
 
-    image = QImage(size, size, QImage.Format.Format_ARGB32)
-    image.fill(Qt.GlobalColor.transparent)
+        image = QImage(size, size, QImage.Format.Format_ARGB32)
+        image.fill(Qt.GlobalColor.transparent)
 
-    painter = QPainter(image)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-    painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
-    renderer.render(painter)
-    painter.end()
+        painter = QPainter(image)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+        renderer.render(painter)
+        painter.end()
 
     buf = QBuffer()
     buf.open(QIODevice.OpenModeFlag.WriteOnly)
@@ -42,10 +54,10 @@ def render_svg_to_png_bytes(svg_path: Path, size: int) -> bytes:
     return bytes(buf.data())
 
 
-def write_ico(svg_path: Path, ico_path: Path) -> None:
+def write_ico(ico_path: Path) -> None:
     """Write a multi-resolution PNG-encoded Windows .ico file."""
     sizes = (16, 32, 48, 64, 128, 256)
-    images = [(sz, render_svg_to_png_bytes(svg_path, sz)) for sz in sizes]
+    images = [(sz, render_icon_to_png_bytes(sz)) for sz in sizes]
 
     header = struct.pack("<HHH", 0, 1, len(images))
     entries = bytearray()
@@ -73,7 +85,7 @@ def write_ico(svg_path: Path, ico_path: Path) -> None:
     ico_path.write_bytes(header + bytes(entries) + bytes(payload))
 
 
-def write_icns(svg_path: Path, icns_path: Path) -> None:
+def write_icns(icns_path: Path) -> None:
     """Generate macOS .icns using iconutil."""
     iconset_dir = icns_path.with_suffix(".iconset")
     if iconset_dir.exists():
@@ -93,7 +105,7 @@ def write_icns(svg_path: Path, icns_path: Path) -> None:
         ("icon_512x512@2x.png", 1024),
     ]
     for filename, sz in specs:
-        (iconset_dir / filename).write_bytes(render_svg_to_png_bytes(svg_path, sz))
+        (iconset_dir / filename).write_bytes(render_icon_to_png_bytes(sz))
 
     subprocess.run(
         ["iconutil", "-c", "icns", str(iconset_dir), "-o", str(icns_path)],
@@ -111,15 +123,15 @@ def generate_all() -> dict[str, Path]:
     png_256 = OUT_DIR / "icon_256.png"
     ico_path = OUT_DIR / "icon.ico"
 
-    png_512.write_bytes(render_svg_to_png_bytes(SVG_PATH, 512))
-    png_256.write_bytes(render_svg_to_png_bytes(SVG_PATH, 256))
-    write_ico(SVG_PATH, ico_path)
+    png_512.write_bytes(render_icon_to_png_bytes(512))
+    png_256.write_bytes(render_icon_to_png_bytes(256))
+    write_ico(ico_path)
 
     outputs = {"png": png_512, "png_256": png_256, "ico": ico_path}
 
     if sys.platform == "darwin" and shutil.which("iconutil"):
         icns_path = OUT_DIR / "icon.icns"
-        write_icns(SVG_PATH, icns_path)
+        write_icns(icns_path)
         outputs["icns"] = icns_path
 
     return outputs

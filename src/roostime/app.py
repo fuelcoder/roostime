@@ -38,9 +38,11 @@ def create_application(argv: list[str] | None = None) -> QApplication:
     base_font.setStyleHint(QFont.StyleHint.SansSerif)
     app.setFont(base_font)
 
-    icon_path = get_resource_path("assets/icon.svg")
-    if icon_path.exists():
-        app.setWindowIcon(QIcon(str(icon_path)))
+    for candidate in ("assets/icon.png", "assets/icon.svg"):
+        icon_path = get_resource_path(candidate)
+        if icon_path.exists():
+            app.setWindowIcon(QIcon(str(icon_path)))
+            break
 
     return app
 

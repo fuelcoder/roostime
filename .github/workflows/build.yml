@@ -5,6 +5,11 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "可选：填写要发布/更新的 Release 标签（如 v1.0.0）；留空则仅构建并上传 Actions 构建产物"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -51,9 +56,6 @@ jobs:
         with:
           enable-cache: true
 
-      - name: Set up Python 3.12
-        run: uv python install 3.12
-
       - name: Install Linux Qt runtime libraries & appimagetool
         if: runner.os == 'Linux'
         shell: bash
@@ -70,7 +72,14 @@ jobs:
           sudo mv appimagetool /usr/local/bin/appimagetool
 
       - name: Sync dependencies
-        run: uv sync --all-extras
+        shell: bash
+        run: |
+          if [[ "${{ matrix.runner }}" == "windows-11-arm" ]]; then
+            export UV_PYTHON_PREFERENCE=only-managed
+            uv sync --python cpython-3.12-windows-aarch64-none --all-extras
+          else
+            uv sync --python 3.12 --all-extras
+          fi
 
       - name: Run automated tests
         env:
@@ -90,10 +99,10 @@ jobs:
           if-no-files-found: error
 
   release:
-    name: Create GitHub Release
+    name: Create GitHub Release & Sync R2
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
+    runs-on: ubuntu-24.04
     steps:
       - name: Download all artifacts
         uses: actions/download-artifact@v4
@@ -101,8 +110,37 @@ jobs:
           path: release-artifacts
           merge-multiple: true
 
-      - name: Publish Release
+      - name: Determine target release tag
+        id: tag
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            echo "name=${GITHUB_REF_NAME}" >> "${GITHUB_OUTPUT}"
+          else
+            echo "name=${{ inputs.release_tag }}" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.tag.outputs.name }}
           generate_release_notes: true
           files: release-artifacts/*
+
+      - name: Sync latest release to Cloudflare R2 (software/roostime/)
+        shell: bash
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: |
+          if [[ -z "${R2_ACCOUNT_ID}" || -z "${AWS_ACCESS_KEY_ID}" || -z "${AWS_SECRET_ACCESS_KEY}" ]]; then
+            echo "R2 secrets not configured, skipping Cloudflare R2 sync."
+            exit 0
+          fi
+          aws s3 sync release-artifacts "s3://software/roostime/" \
+            --delete \
+            --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"

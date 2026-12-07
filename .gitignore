@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Build / Packaging
+build/
+dist/
+packaging/generated/
+*.spec.bak
+*.dmg
+*.AppImage
+
+# OS
+.DS_Store
+Thumbs.db

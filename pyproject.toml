@@ -1,0 +1,38 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "roostime"
+version = "1.0.0"
+description = "Roostime — Minimalist cross-platform desktop clock, countdown timer, and alarm app."
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+license = { text = "MIT" }
+authors = [{ name = "Roostime Contributors" }]
+dependencies = [
+    "PySide6-Essentials>=6.8.0",
+    "PySide6-Addons>=6.8.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-qt>=4.4.0",
+]
+build = [
+    "pyinstaller>=6.11.0",
+]
+
+[project.scripts]
+roostime = "roostime.app:main"
+
+[project.gui-scripts]
+roostime-gui = "roostime.app:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/roostime"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
